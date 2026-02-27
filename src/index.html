@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <?!= include('stylesheet'); ?>
+</head>
+<body>
+  <div class="container">
+    <h1>出勤スケジュール入力</h1>
+
+    <!-- フォーム上部 -->
+    <div class="form-header">
+      <div class="form-group">
+        <label>名前</label>
+        <select id="nameSelect">
+          <option value="">読み込み中...</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label>対象週</label>
+        <div class="radio-group">
+          <label>
+            <input type="radio" name="weekType" value="今週" checked> 今週
+          </label>
+          <label>
+            <input type="radio" name="weekType" value="来週"> 来週
+          </label>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>&nbsp;</label>
+        <button class="load-btn" onclick="loadExisting()">既存データを読み込み</button>
+      </div>
+    </div>
+
+    <!-- スケジュールグリッド -->
+    <div class="grid-wrapper">
+      <div class="schedule-grid" id="scheduleGrid">
+        <!-- JavaScript で動的に生成 -->
+      </div>
+    </div>
+
+    <p style="font-size: 12px; color: #999; text-align: center; margin-bottom: 12px;">
+      クリック or ドラッグで時間帯を選択・解除できます
+    </p>
+
+    <!-- アクションボタン -->
+    <div class="actions">
+      <button class="btn btn-secondary" onclick="clearGrid()">クリア</button>
+      <button class="btn btn-primary" id="submitBtn" onclick="submitSchedule()">送信</button>
+    </div>
+  </div>
+
+  <!-- ローディングオーバーレイ -->
+  <div class="overlay" id="loadingOverlay">
+    <div class="spinner-box">
+      <div class="spinner"></div>
+      <div>送信中...</div>
+    </div>
+  </div>
+
+  <!-- 完了トースト -->
+  <div class="toast" id="toast"></div>
+
+  <?!= include('javascript'); ?>
+</body>
+</html>

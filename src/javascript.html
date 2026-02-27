@@ -1,0 +1,344 @@
+<script>
+  var DAYS = ['月', '火', '水', '木', '金', '土', '日'];
+  var START_HOUR = 6;
+  var END_HOUR = 20; // 6:00〜19:00 (19:00-20:00の枠が最後)
+  var HOURS = [];
+  for (var h = START_HOUR; h < END_HOUR; h++) {
+    HOURS.push(h);
+  }
+
+  // ドラッグ状態
+  var isDragging = false;
+  var dragMode = null; // 'select' or 'deselect'
+  var dragStartCell = null;
+  var dragCurrentCell = null;
+  var dragColumn = null; // ドラッグは1列(曜日)内のみ
+
+  // ============================================
+  // 初期化
+  // ============================================
+  document.addEventListener('DOMContentLoaded', function() {
+    loadEmployeeNames();
+    buildGrid();
+  });
+
+  function loadEmployeeNames() {
+    google.script.run
+      .withSuccessHandler(function(names) {
+        var select = document.getElementById('nameSelect');
+        select.innerHTML = '<option value="">選択してください</option>';
+        names.forEach(function(name) {
+          var opt = document.createElement('option');
+          opt.value = name;
+          opt.textContent = name;
+          select.appendChild(opt);
+        });
+      })
+      .withFailureHandler(function(err) {
+        console.error('社員名取得エラー:', err);
+      })
+      .getEmployeeNamesForClient();
+  }
+
+  // ============================================
+  // グリッド構築
+  // ============================================
+  function buildGrid() {
+    var grid = document.getElementById('scheduleGrid');
+    grid.innerHTML = '';
+
+    // ヘッダー行
+    var corner = document.createElement('div');
+    corner.className = 'grid-header corner';
+    corner.textContent = '時間';
+    grid.appendChild(corner);
+
+    DAYS.forEach(function(day) {
+      var header = document.createElement('div');
+      header.className = 'grid-header';
+      header.textContent = day;
+      grid.appendChild(header);
+    });
+
+    // 時間行
+    HOURS.forEach(function(hour) {
+      // 時間ラベル
+      var timeLabel = document.createElement('div');
+      timeLabel.className = 'grid-time';
+      timeLabel.textContent = hour + ':00';
+      grid.appendChild(timeLabel);
+
+      // 各曜日のセル
+      DAYS.forEach(function(day, dayIdx) {
+        var cell = document.createElement('div');
+        cell.className = 'grid-cell';
+        cell.dataset.day = day;
+        cell.dataset.dayIdx = dayIdx;
+        cell.dataset.hour = hour;
+
+        // マウスイベント
+        cell.addEventListener('mousedown', onCellMouseDown);
+        cell.addEventListener('mouseenter', onCellMouseEnter);
+
+        // タッチイベント
+        cell.addEventListener('touchstart', onCellTouchStart, { passive: false });
+        cell.addEventListener('touchmove', onCellTouchMove, { passive: false });
+
+        grid.appendChild(cell);
+      });
+    });
+
+    // グローバルイベント
+    document.addEventListener('mouseup', onMouseUp);
+    document.addEventListener('touchend', onTouchEnd);
+  }
+
+  // ============================================
+  // マウスドラッグ
+  // ============================================
+  function onCellMouseDown(e) {
+    e.preventDefault();
+    startDrag(this);
+  }
+
+  function onCellMouseEnter(e) {
+    if (!isDragging) return;
+    continueDrag(this);
+  }
+
+  function onMouseUp(e) {
+    if (isDragging) {
+      finishDrag();
+    }
+  }
+
+  // ============================================
+  // タッチドラッグ
+  // ============================================
+  function onCellTouchStart(e) {
+    e.preventDefault();
+    startDrag(this);
+  }
+
+  function onCellTouchMove(e) {
+    e.preventDefault();
+    var touch = e.touches[0];
+    var elem = document.elementFromPoint(touch.clientX, touch.clientY);
+    if (elem && elem.classList.contains('grid-cell')) {
+      continueDrag(elem);
+    }
+  }
+
+  function onTouchEnd(e) {
+    if (isDragging) {
+      finishDrag();
+    }
+  }
+
+  // ============================================
+  // ドラッグロジック（縦方向のみ、同じ曜日列内）
+  // ============================================
+  function startDrag(cell) {
+    isDragging = true;
+    dragStartCell = cell;
+    dragCurrentCell = cell;
+    dragColumn = cell.dataset.dayIdx;
+
+    // 選択モード or 解除モード
+    dragMode = cell.classList.contains('selected') ? 'deselect' : 'select';
+
+    highlightDragRange();
+  }
+
+  function continueDrag(cell) {
+    // 同じ列（曜日）のみ
+    if (cell.dataset.dayIdx !== dragColumn) return;
+
+    dragCurrentCell = cell;
+    highlightDragRange();
+  }
+
+  function finishDrag() {
+    // ドラッグ範囲内のセルを確定
+    var cells = getDragRangeCells();
+    cells.forEach(function(c) {
+      c.classList.remove('selecting', 'deselecting');
+      if (dragMode === 'select') {
+        c.classList.add('selected');
+      } else {
+        c.classList.remove('selected');
+      }
+    });
+
+    isDragging = false;
+    dragStartCell = null;
+    dragCurrentCell = null;
+    dragColumn = null;
+    dragMode = null;
+  }
+
+  function highlightDragRange() {
+    // 全セルのハイライトをクリア
+    document.querySelectorAll('.grid-cell.selecting, .grid-cell.deselecting').forEach(function(c) {
+      c.classList.remove('selecting', 'deselecting');
+    });
+
+    var cells = getDragRangeCells();
+    var cls = dragMode === 'select' ? 'selecting' : 'deselecting';
+    cells.forEach(function(c) {
+      c.classList.add(cls);
+    });
+  }
+
+  function getDragRangeCells() {
+    if (!dragStartCell || !dragCurrentCell) return [];
+
+    var startHour = parseInt(dragStartCell.dataset.hour);
+    var endHour = parseInt(dragCurrentCell.dataset.hour);
+    var minHour = Math.min(startHour, endHour);
+    var maxHour = Math.max(startHour, endHour);
+    var dayIdx = dragColumn;
+
+    var cells = [];
+    document.querySelectorAll('.grid-cell').forEach(function(c) {
+      var h = parseInt(c.dataset.hour);
+      if (c.dataset.dayIdx === dayIdx && h >= minHour && h <= maxHour) {
+        cells.push(c);
+      }
+    });
+
+    return cells;
+  }
+
+  // ============================================
+  // 既存データ読み込み
+  // ============================================
+  function loadExisting() {
+    var name = document.getElementById('nameSelect').value;
+    var weekType = document.querySelector('input[name="weekType"]:checked').value;
+
+    if (!name) {
+      alert('名前を選択してください');
+      return;
+    }
+
+    google.script.run
+      .withSuccessHandler(function(schedule) {
+        // グリッドをクリア
+        document.querySelectorAll('.grid-cell').forEach(function(c) {
+          c.classList.remove('selected');
+        });
+
+        // データを反映
+        for (var day in schedule) {
+          var hours = schedule[day];
+          hours.forEach(function(hour) {
+            var cell = document.querySelector(
+              '.grid-cell[data-day="' + day + '"][data-hour="' + hour + '"]'
+            );
+            if (cell) {
+              cell.classList.add('selected');
+            }
+          });
+        }
+      })
+      .withFailureHandler(function(err) {
+        alert('データの読み込みに失敗しました: ' + err.message);
+      })
+      .getExistingScheduleForClient(name, weekType);
+  }
+
+  // ============================================
+  // 送信
+  // ============================================
+  function submitSchedule() {
+    var name = document.getElementById('nameSelect').value;
+    var weekType = document.querySelector('input[name="weekType"]:checked').value;
+
+    if (!name) {
+      alert('名前を選択してください');
+      return;
+    }
+
+    // グリッドからデータを収集
+    var schedule = {};
+    DAYS.forEach(function(day) { schedule[day] = []; });
+
+    document.querySelectorAll('.grid-cell.selected').forEach(function(cell) {
+      var day = cell.dataset.day;
+      var hour = parseInt(cell.dataset.hour);
+      schedule[day].push(hour);
+    });
+
+    // 何も選択されていない場合の確認
+    var hasSelection = false;
+    for (var d in schedule) {
+      if (schedule[d].length > 0) {
+        hasSelection = true;
+        break;
+      }
+    }
+
+    if (!hasSelection) {
+      if (!confirm('どの時間帯も選択されていません。この週の出勤データを削除しますか？')) {
+        return;
+      }
+    }
+
+    // 各曜日の時間をソート
+    for (var day in schedule) {
+      schedule[day].sort(function(a, b) { return a - b; });
+    }
+
+    // 送信
+    showLoading(true);
+    document.getElementById('submitBtn').disabled = true;
+
+    google.script.run
+      .withSuccessHandler(function(result) {
+        showLoading(false);
+        document.getElementById('submitBtn').disabled = false;
+        showToast('保存しました！（' + result.weekStart + ' 〜）');
+      })
+      .withFailureHandler(function(err) {
+        showLoading(false);
+        document.getElementById('submitBtn').disabled = false;
+        alert('送信に失敗しました: ' + err.message);
+      })
+      .submitScheduleFromClient(name, weekType, schedule);
+  }
+
+  // ============================================
+  // クリア
+  // ============================================
+  function clearGrid() {
+    document.querySelectorAll('.grid-cell.selected').forEach(function(c) {
+      c.classList.remove('selected');
+    });
+  }
+
+  // ============================================
+  // UI ヘルパー
+  // ============================================
+  function showLoading(show) {
+    var overlay = document.getElementById('loadingOverlay');
+    if (show) {
+      overlay.classList.add('active');
+    } else {
+      overlay.classList.remove('active');
+    }
+  }
+
+  function showToast(msg) {
+    var toast = document.getElementById('toast');
+    toast.textContent = msg;
+    toast.classList.remove('show');
+    // 再トリガーのため少し待つ
+    setTimeout(function() {
+      toast.classList.add('show');
+    }, 10);
+    setTimeout(function() {
+      toast.classList.remove('show');
+    }, 3000);
+  }
+</script>
