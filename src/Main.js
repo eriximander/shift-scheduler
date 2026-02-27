@@ -4,8 +4,75 @@
  */
 
 /**
- * 初回セットアップ: 全トリガーを登録
+ * 初回セットアップ: シート作成 + トリガー登録
  * GAS エディタから手動で1回実行する
+ */
+function initialSetup() {
+  setupSheets();
+  setupTriggers();
+  Logger.log('初回セットアップ完了');
+}
+
+/**
+ * スプレッドシートのシートを自動作成
+ */
+function setupSheets() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+
+  // 「スケジュール」シート
+  var scheduleSheet = ss.getSheetByName('スケジュール');
+  if (!scheduleSheet) {
+    scheduleSheet = ss.insertSheet('スケジュール');
+    scheduleSheet.getRange(1, 1, 1, 5).setValues([
+      ['タイムスタンプ', '名前', '対象週開始日', '曜日', '出勤時間']
+    ]);
+    scheduleSheet.getRange(1, 1, 1, 5).setFontWeight('bold').setBackground('#E8E8E8');
+    scheduleSheet.setFrozenRows(1);
+  }
+
+  // 「社員マスタ」シート
+  var employeeSheet = ss.getSheetByName('社員マスタ');
+  if (!employeeSheet) {
+    employeeSheet = ss.insertSheet('社員マスタ');
+    employeeSheet.getRange(1, 1, 1, 2).setValues([['名前', '表示色']]);
+    employeeSheet.getRange(1, 1, 1, 2).setFontWeight('bold').setBackground('#E8E8E8');
+    employeeSheet.setFrozenRows(1);
+    // サンプルデータ（色パレット）
+    var sampleColors = [
+      ['サンプル太郎', '#4A90D9'],
+      ['サンプル花子', '#E74C3C']
+    ];
+    employeeSheet.getRange(2, 1, sampleColors.length, 2).setValues(sampleColors);
+  }
+
+  // 「設定」シート
+  var settingsSheet = ss.getSheetByName('設定');
+  if (!settingsSheet) {
+    settingsSheet = ss.insertSheet('設定');
+    settingsSheet.getRange(1, 1, 1, 2).setValues([['キー', '値']]);
+    settingsSheet.getRange(1, 1, 1, 2).setFontWeight('bold').setBackground('#E8E8E8');
+    settingsSheet.setFrozenRows(1);
+    var settings = [
+      ['DISCORD_BOT_TOKEN', ''],
+      ['DISCORD_CHANNEL_ID', ''],
+      ['WEB_APP_URL', '']
+    ];
+    settingsSheet.getRange(2, 1, settings.length, 2).setValues(settings);
+    settingsSheet.setColumnWidth(1, 200);
+    settingsSheet.setColumnWidth(2, 400);
+  }
+
+  // デフォルトの「Sheet1」を削除
+  var defaultSheet = ss.getSheetByName('Sheet1') || ss.getSheetByName('シート1');
+  if (defaultSheet && ss.getSheets().length > 1) {
+    ss.deleteSheet(defaultSheet);
+  }
+
+  Logger.log('シートを準備しました');
+}
+
+/**
+ * トリガーを登録
  */
 function setupTriggers() {
   // 既存トリガーを削除（重複防止）
@@ -104,4 +171,21 @@ function testGeneratePdf() {
   var pdfBlob = generateSchedulePdf(mondayStr);
   DriveApp.createFile(pdfBlob);
   Logger.log('PDF をドライブに保存しました: schedule_' + mondayStr + '.pdf');
+}
+
+/**
+ * セットアップ用: Discord設定を書き込む（実行後に削除してOK）
+ */
+function writeDiscordConfig() {
+  setConfig('DISCORD_WEBHOOK_URL', ''); // ← ここにWebhook URLを入れる
+  setConfig('WEB_APP_URL', 'https://script.google.com/macros/s/AKfycbxD_BE3-R8U19K0i772cnvDOlrTC6EGDPyVSOTnZ1thpX8KBgpSNRjIdMKb8-GJmwK5/exec');
+  Logger.log('設定を書き込みました');
+}
+
+/**
+ * テスト用: Discordにテキストメッセージだけ投稿
+ */
+function testDiscordText() {
+  var result = postDiscordMessage('テスト投稿です');
+  Logger.log('投稿成功: messageId=' + result.id);
 }

@@ -81,12 +81,9 @@ function generateSchedulePdf(mondayStr) {
   // 各人物のブロック（連続時間帯をまとめる）を生成
   var personBlocks = buildPersonBlocks(scheduleData);
 
-  // Google Slides を作成
+  // Google Slides を作成（デフォルトサイズ: 720x540pt = 10x7.5inch）
   var presentation = SlidesApp.create('schedule_temp_' + mondayStr);
   var slide = presentation.getSlides()[0];
-
-  // スライドサイズ設定
-  presentation.setPageSize(SLIDE_WIDTH, SLIDE_HEIGHT);
 
   // 既存要素をクリア
   slide.getPageElements().forEach(function(elem) {

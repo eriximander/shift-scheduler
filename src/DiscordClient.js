@@ -1,91 +1,93 @@
 /**
- * Discord Bot REST API 連携
- * Gateway (WebSocket) は使用せず、HTTP REST API のみで動作
+ * Discord Webhook 連携
+ * GAS の UrlFetchApp から Discord Bot API は IP 制限で使えないため、
+ * Webhook を使用してメッセージを投稿する
  */
 
-var DISCORD_API_BASE = 'https://discord.com/api/v10';
+/**
+ * Webhook URL を取得
+ */
+function getWebhookUrl() {
+  return getConfig('DISCORD_WEBHOOK_URL');
+}
 
 /**
  * Discord にメッセージ（テキストのみ）を投稿
  * @param {string} content - メッセージ本文
- * @returns {Object} Discord API レスポンス (message object)
+ * @returns {Object} Discord API レスポンス
  */
 function postDiscordMessage(content) {
-  var url = DISCORD_API_BASE + '/channels/' + getDiscordChannelId() + '/messages';
+  var url = getWebhookUrl() + '?wait=true';
 
   var options = {
     method: 'post',
-    headers: {
-      'Authorization': 'Bot ' + getDiscordBotToken(),
-      'Content-Type': 'application/json'
-    },
+    contentType: 'application/json',
     payload: JSON.stringify({ content: content }),
     muteHttpExceptions: true
   };
 
   var response = UrlFetchApp.fetch(url, options);
-  var result = JSON.parse(response.getContentText());
+  var responseCode = response.getResponseCode();
+  var responseText = response.getContentText();
 
-  if (response.getResponseCode() >= 400) {
-    throw new Error('Discord API エラー: ' + response.getContentText());
+  Logger.log('Discord Webhook応答: code=' + responseCode);
+
+  if (responseCode >= 400) {
+    throw new Error('Discord Webhook エラー (HTTP ' + responseCode + '): ' + responseText);
   }
 
-  return result;
+  return JSON.parse(responseText);
 }
 
 /**
  * Discord にファイル付きメッセージを投稿
  * @param {string} content - メッセージ本文
  * @param {Blob} fileBlob - 添付ファイル
- * @returns {Object} Discord API レスポンス (message object)
+ * @returns {Object} Discord API レスポンス
  */
 function postDiscordMessageWithFile(content, fileBlob) {
-  var url = DISCORD_API_BASE + '/channels/' + getDiscordChannelId() + '/messages';
+  var url = getWebhookUrl() + '?wait=true';
 
   var payload = {
     'payload_json': JSON.stringify({ content: content }),
-    'files[0]': fileBlob
+    'file': fileBlob
   };
 
   var options = {
     method: 'post',
-    headers: {
-      'Authorization': 'Bot ' + getDiscordBotToken()
-    },
     payload: payload,
     muteHttpExceptions: true
   };
 
   var response = UrlFetchApp.fetch(url, options);
-  var result = JSON.parse(response.getContentText());
+  var responseCode = response.getResponseCode();
+  var responseText = response.getContentText();
 
-  if (response.getResponseCode() >= 400) {
-    throw new Error('Discord API エラー: ' + response.getContentText());
+  Logger.log('Discord Webhook応答(file): code=' + responseCode);
+
+  if (responseCode >= 400) {
+    throw new Error('Discord Webhook エラー (HTTP ' + responseCode + '): ' + responseText);
   }
 
-  return result;
+  return JSON.parse(responseText);
 }
 
 /**
- * Discord のメッセージを削除
+ * Webhook のメッセージを削除
  * @param {string} messageId - 削除するメッセージID
  */
 function deleteDiscordMessage(messageId) {
   if (!messageId) return;
 
-  var url = DISCORD_API_BASE + '/channels/' + getDiscordChannelId() + '/messages/' + messageId;
+  var url = getWebhookUrl() + '/messages/' + messageId;
 
   var options = {
     method: 'delete',
-    headers: {
-      'Authorization': 'Bot ' + getDiscordBotToken()
-    },
     muteHttpExceptions: true
   };
 
   var response = UrlFetchApp.fetch(url, options);
 
-  // 404 (既に削除済み) は無視
   if (response.getResponseCode() >= 400 && response.getResponseCode() !== 404) {
     Logger.log('Discord メッセージ削除エラー: ' + response.getContentText());
   }
@@ -115,7 +117,7 @@ function updateDiscordSchedule(mondayStr, weekType) {
 
   var result = postDiscordMessageWithFile(content, pdfBlob);
 
-  // メッセージIDを保存
+  // メッセージIDを保存（次回更新時に削除するため）
   setConfig(msgIdKey, result.id);
 }
 

@@ -29,10 +29,6 @@ function setConfig(key, value) {
   sheet.appendRow([key, value]);
 }
 
-function getDiscordBotToken() {
-  return getConfig('DISCORD_BOT_TOKEN');
-}
-
-function getDiscordChannelId() {
-  return getConfig('DISCORD_CHANNEL_ID');
+function getDiscordWebhookUrl() {
+  return getConfig('DISCORD_WEBHOOK_URL');
 }
